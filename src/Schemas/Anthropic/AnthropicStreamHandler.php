@@ -25,7 +25,7 @@ use Prism\Prism\ValueObjects\ToolResult;
 use Prism\Prism\ValueObjects\Usage;
 use Psr\Http\Message\StreamInterface;
 use Throwable;
-use Illuminate\Support\Facades\Log;
+
 
 class AnthropicStreamHandler extends BedrockStreamHandler
 {
@@ -44,26 +44,18 @@ class AnthropicStreamHandler extends BedrockStreamHandler
      */
     public function handle(Request $request): Generator
     {
-        Log::info('AnthropicStreamHandler::handle() called');
+
         
         $response = $this->sendRequest($request);
-        Log::info('HTTP response received', [
-            'status' => $response->status(),
-            'headers' => $response->headers()
-        ]);
+
         
         yield from $this->processStream($response, $request);
-        Log::info('AnthropicStreamHandler::handle() completed');
+
     }
 
     protected function sendRequest(Request $request): Response
     {
         $payload = $this->buildPayload($request);
-        Log::info('Sending request to converse-stream', [
-            'endpoint' => 'converse-stream',
-            'payload_keys' => array_keys($payload),
-            'payload' => $payload
-        ]);
         
         try {
             $response = $this->client->post(
@@ -71,17 +63,8 @@ class AnthropicStreamHandler extends BedrockStreamHandler
                 $payload
             );
             
-            Log::info('Request successful', [
-                'status' => $response->status(),
-                'content_type' => $response->header('Content-Type')
-            ]);
-            
             return $response;
         } catch (Throwable $e) {
-            Log::error('Request failed', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
             throw PrismException::providerRequestError($request->model(), $e);
         }
     }
@@ -126,7 +109,7 @@ class AnthropicStreamHandler extends BedrockStreamHandler
      */
     protected function processStream(Response $response, Request $request, int $depth = 0): Generator
     {
-        Log::info('Starting to process stream');
+
         $chunkCount = 0;
         
         while (! $response->getBody()->eof()) {
@@ -137,30 +120,22 @@ class AnthropicStreamHandler extends BedrockStreamHandler
             }
             
             $chunkCount++;
-            Log::info('Processing chunk', [
-                'chunk_number' => $chunkCount,
-                'chunk_keys' => array_keys($data),
-                'chunk_data' => $data
-            ]);
+
 
             $outcome = $this->processChunk($data, $response, $request, $depth);
 
             if ($outcome instanceof Generator) {
-                Log::info('Yielding from generator outcome');
+
                 yield from $outcome;
             } elseif ($outcome instanceof Chunk) {
-                Log::info('Yielding chunk', [
-                    'chunk_type' => $outcome->chunkType->name,
-                    'text_length' => strlen($outcome->text),
-                    'finish_reason' => $outcome->finishReason?->name
-                ]);
+
                 yield $outcome;
             } else {
-                Log::info('No outcome from chunk processing');
+
             }
         }
         
-        Log::info('Stream processing completed', ['total_chunks' => $chunkCount]);
+
     }
 
     protected function parseNextDataLine(StreamInterface $stream): ?array
@@ -172,10 +147,7 @@ class AnthropicStreamHandler extends BedrockStreamHandler
                 continue;
             }
             
-            Log::debug('Parsed EventStream event', [
-                'event_type' => $event['event_type'] ?? 'unknown',
-                'payload' => $event['payload'] ?? null
-            ]);
+
             
             // Only process events with JSON payload
             if (isset($event['payload']) && is_array($event['payload'])) {
@@ -185,7 +157,7 @@ class AnthropicStreamHandler extends BedrockStreamHandler
             }
         }
 
-        Log::info('Stream EOF reached');
+
         return null;
     }
     
@@ -206,7 +178,7 @@ class AnthropicStreamHandler extends BedrockStreamHandler
         }
         
         $totalLength = unpack('N', $lengthBytes)[1];
-        Log::debug('EventStream message length', ['length' => $totalLength]);
+
         
         if ($totalLength < 12) { // Minimum message size
             return null;
@@ -258,11 +230,6 @@ class AnthropicStreamHandler extends BedrockStreamHandler
         $payloadLength = $totalLength - $payloadStart - 4 - 4; // subtract headers and CRCs
         $payload = substr($remainingBytes, $payloadStart, $payloadLength);
         
-        Log::debug('EventStream parsed', [
-            'headers' => $headers,
-            'payload_length' => strlen($payload)
-        ]);
-        
         // Parse JSON payload if it's an event
         $eventType = $headers[':event-type'] ?? null;
         $messageType = $headers[':message-type'] ?? null;
@@ -276,10 +243,7 @@ class AnthropicStreamHandler extends BedrockStreamHandler
                     'payload' => $jsonPayload
                 ];
             } catch (Throwable $e) {
-                Log::error('Failed to parse EventStream JSON payload', [
-                    'payload' => $payload,
-                    'error' => $e->getMessage()
-                ]);
+
             }
         }
         
@@ -298,10 +262,7 @@ class AnthropicStreamHandler extends BedrockStreamHandler
         // Get event type from the added _event_type key
         $chunkType = $chunk['_event_type'] ?? null;
         
-        Log::info('Chunk type detected', [
-            'chunk_type' => $chunkType,
-            'available_keys' => array_keys($chunk)
-        ]);
+
         
         return match ($chunkType) {
             'messageStart' => $this->handleMessageStart($response, $chunk),
@@ -311,7 +272,7 @@ class AnthropicStreamHandler extends BedrockStreamHandler
             'messageStop' => $this->handleMessageStop($response, $request, $depth, $chunk),
             'metadata' => $this->handleMetadata($chunk),
             default => (function() use ($chunk) {
-                Log::warning('Unknown chunk type', ['chunk' => $chunk]);
+
                 return null;
             })()
         };
@@ -361,12 +322,7 @@ class AnthropicStreamHandler extends BedrockStreamHandler
                 'name' => data_get($toolUse, 'name'),
                 'input' => '',
             ]);
-            
-            Log::info('Tool call started', [
-                'block_index' => $blockIndex,
-                'tool_name' => data_get($toolUse, 'name'),
-                'tool_id' => data_get($toolUse, 'toolUseId')
-            ]);
+
         }
 
         return null;
@@ -383,27 +339,21 @@ class AnthropicStreamHandler extends BedrockStreamHandler
         
         // Update state with current block info
         $this->state->setTempContentBlockIndex($blockIndex);
-        
-        Log::debug('Processing contentBlockDelta', [
-            'block_index' => $blockIndex,
-            'delta_keys' => array_keys($delta),
-            'has_text' => isset($delta['text']),
-            'has_tool_input' => isset($delta['toolUse']['input'])
-        ]);
+
         
         // Handle text delta
         if (isset($delta['text'])) {
-            Log::debug('Processing text delta', ['text' => $delta['text']]);
+
             return $this->handleTextDelta($chunk);
         }
         
         // Handle tool input delta (for tool calls)
         if (isset($delta['toolUse']['input'])) {
-            Log::debug('Processing tool input delta', ['input' => $delta['toolUse']['input']]);
+
             return $this->handleToolInputDelta($chunk, $blockIndex);
         }
 
-        Log::debug('No handler for contentBlockDelta', ['delta' => $delta]);
+
         return null;
     }
 
@@ -452,26 +402,13 @@ class AnthropicStreamHandler extends BedrockStreamHandler
         $blockType = $this->state->tempContentBlockType();
         $blockIndex = $this->state->tempContentBlockIndex();
 
-        Log::debug('handleContentBlockStop called', [
-            'block_type' => $blockType,
-            'block_index' => $blockIndex,
-            'has_tool_call' => isset($this->state->toolCalls()[$blockIndex ?? -1])
-        ]);
-
         if ($blockType === 'toolUse' && $blockIndex !== null && isset($this->state->toolCalls()[$blockIndex])) {
             $toolCallData = $this->state->toolCalls()[$blockIndex];
             $input = data_get($toolCallData, 'input');
 
-            Log::debug('Processing tool call completion', [
-                'tool_call_data' => $toolCallData,
-                'input_type' => gettype($input),
-                'input_length' => is_string($input) ? strlen($input) : 'N/A'
-            ]);
-
             if ($input && is_string($input)) {
                 $decodedInput = json_decode($input, true);
                 $this->state->toolCalls()[$blockIndex]['input'] = $decodedInput;
-                Log::debug('Decoded tool input', ['decoded' => $decodedInput]);
             }
 
             $toolCall = new ToolCall(
@@ -479,12 +416,6 @@ class AnthropicStreamHandler extends BedrockStreamHandler
                 name: data_get($toolCallData, 'name'),
                 arguments: data_get($toolCallData, 'input', [])
             );
-
-            Log::info('Yielding tool call chunk', [
-                'tool_name' => $toolCall->name,
-                'tool_id' => $toolCall->id,
-                'arguments' => $toolCall->arguments()
-            ]);
 
             return new Chunk(
                 text: '',
@@ -494,7 +425,7 @@ class AnthropicStreamHandler extends BedrockStreamHandler
             );
         }
 
-        Log::debug('No tool call to process in contentBlockStop');
+
         return null;
     }
 
@@ -561,7 +492,7 @@ class AnthropicStreamHandler extends BedrockStreamHandler
         
         // Handle metrics if present
         if (!empty($metrics)) {
-            Log::debug('Received metrics chunk', ['metrics' => $metrics]);
+
         }
         
         return null;

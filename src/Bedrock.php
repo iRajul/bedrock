@@ -19,7 +19,7 @@ use Prism\Prism\Text\Chunk;
 use Prism\Prism\Text\Request as TextRequest;
 use Prism\Prism\Text\Response as TextResponse;
 use Generator;
-use Illuminate\Support\Facades\Log;
+
 
 class Bedrock extends Provider
 {
@@ -35,7 +35,7 @@ class Bedrock extends Provider
     #[\Override]
     public function text(TextRequest $request): TextResponse
     {
-        Log::info("sdasda", ["data", $request]);
+
         $schema = $this->schema($request);
 
         $handler = $schema->textHandler();
@@ -105,20 +105,16 @@ class Bedrock extends Provider
     #[\Override]
     public function stream(TextRequest $request): Generator
     {
-        Log::info('Bedrock stream() method called', [
-            'model' => $request->model(),
-            'messages_count' => count($request->messages()),
-            'tools_count' => count($request->tools())
-        ]);
+
         
         $schema = $this->schema($request);
-        Log::info('Schema determined', ['schema' => $schema->value]);
+
 
         $handler = $schema->streamHandler();
-        Log::info('Stream handler class', ['handler' => $handler]);
+
 
         if ($handler === null) {
-            Log::error('No stream handler found for schema', ['schema' => $schema->value]);
+
             throw new PrismException("Prism Bedrock does not support streaming for the {$schema->value} schema.");
         }
 
@@ -127,14 +123,14 @@ class Bedrock extends Provider
             $request->clientOptions(),
             $request->clientRetry()
         );
-        Log::info('Stream client created successfully');
+
 
         $handler = new $handler($this, $client);
-        Log::info('Stream handler instantiated', ['handler_class' => get_class($handler)]);
 
-        Log::info('Starting to yield from handler->handle()');
+
+
         yield from $handler->handle($request);
-        Log::info('Finished yielding from handler->handle()');
+
     }
 
     public function schema(PrismRequest $request): BedrockSchema
