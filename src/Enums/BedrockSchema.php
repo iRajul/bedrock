@@ -4,6 +4,7 @@ namespace Prism\Bedrock\Enums;
 
 use Illuminate\Support\Str;
 use Prism\Bedrock\Contracts\BedrockEmbeddingsHandler;
+use Prism\Bedrock\Contracts\BedrockStreamHandler;
 use Prism\Bedrock\Contracts\BedrockStructuredHandler;
 use Prism\Bedrock\Contracts\BedrockTextHandler;
 use Prism\Bedrock\Schemas\Anthropic\AnthropicStructuredHandler;
@@ -49,6 +50,17 @@ enum BedrockSchema: string
     {
         return match ($this) {
             self::Cohere => CohereEmbeddingsHandler::class,
+            default => null
+        };
+    }
+
+    /**
+     * @return null|class-string<BedrockStreamHandler>
+     */
+    public function streamHandler(): ?string
+    {
+        return match ($this) {
+            self::Anthropic => \Prism\Bedrock\Schemas\Anthropic\AnthropicStreamHandler::class,
             default => null
         };
     }
